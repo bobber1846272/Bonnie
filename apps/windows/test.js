@@ -28,7 +28,10 @@ async function nep(route) {
   const profiel = fs.mkdtempSync(path.join(os.tmpdir(), 'bonnie-test-'));
   const args = ['--user-data-dir=' + profiel, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
   const start = () => _electron.launch(exe ? { executablePath: exe, args } : { args: [__dirname, ...args] });
-  const login = async (p, pw) => { await p.waitForSelector('#cf'); await p.fill('#c-mail', 'test@example.com'); await p.fill('#c-pw', pw); await p.click('#cf button') };
+  const login = async (p, pw) => { await p.waitForSelector('#cf'); 
+    // Echt typen, toets voor toets, en kijken of het er staat.
+    const typ = async (s, t) => { await p.click(s); await p.keyboard.type(t, { delay: 20 }); assert.equal(await p.inputValue(s), t, 'typen in ' + s) };
+    await typ('#c-mail', 'test123@example.com'); await typ('#c-pw', pw); await p.keyboard.press('Enter') };
 
   let app = await start(), p = await app.firstWindow(), fouten = [];
   p.on('pageerror', e => fouten.push(String(e)));
@@ -39,6 +42,13 @@ async function nep(route) {
   await p.waitForTimeout(4000);
   await p.screenshot({ path: path.join(uit, '1-start.png') });
   console.log('ok   inloggen en kassa openen');
+
+  // De inlogcode van het personeel moet ook met het toetsenbord werken.
+  for (const c of '1011234') { await p.keyboard.press(c); await p.waitForTimeout(120) }
+  await p.waitForSelector('#nav [data-v]', { state: 'visible', timeout: 10000 });
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: path.join(uit, '1b-kassa.png') });
+  console.log('ok   personeelscode typen');
 
   // Printen en opslaan: kijk wat er bij Windows aankomt, zonder echt venster.
   await app.evaluate(({ dialog, app }) => {

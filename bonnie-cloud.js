@@ -42,6 +42,10 @@
   document.head.append(st);
 
   /* ---------- Inlogscherm ---------- */
+  // De kassa eronder vangt alle toetsen op voor de personeelscode. Dit bestand laadt eerder, dus deze
+  // regel gaat voor: toetsen op het inlogscherm van de zaak komen gewoon in het invulveld.
+  addEventListener('keydown', e => { if (e.target.closest?.('#cloud')) e.stopImmediatePropagation() }, true);
+
   let mode = 'in';
   function screen(msg = '', err = false) {
     let el = $('cloud');
