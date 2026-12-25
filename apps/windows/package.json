@@ -1,0 +1,45 @@
+{
+  "name": "bonnie-kassa",
+  "productName": "Bonnie",
+  "version": "1.0.0",
+  "description": "Bonnie horecakassa",
+  "author": "Bonnie",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "node build.js www && electron .",
+    "build": "node build.js",
+    "test": "node build.js www && node test.js"
+  },
+  "build": {
+    "appId": "nl.bonnie.kassa",
+    "files": [
+      "main.js",
+      "preload.js",
+      "www/**"
+    ],
+    "directories": {
+      "output": "build"
+    },
+    "electronLanguages": [
+      "nl",
+      "en-US"
+    ],
+    "win": {
+      "icon": "www/icon-512.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": "always",
+      "shortcutName": "Bonnie",
+      "artifactName": "Bonnie-Setup-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^43.10.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

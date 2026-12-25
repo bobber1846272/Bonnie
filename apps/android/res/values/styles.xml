@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="bonnie">#ff5a36</color>
+  <style name="Bonnie" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowBackground">@color/bonnie</item>
+    <item name="android:colorPrimary">@color/bonnie</item>
+    <item name="android:colorAccent">@color/bonnie</item>
+    <item name="android:statusBarColor">#15171b</item>
+    <item name="android:navigationBarColor">#15171b</item>
+  </style>
+</resources>
