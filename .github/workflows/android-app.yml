@@ -1,0 +1,39 @@
+# Bouwt de APK met een wegwerpsleutel en test hem op een Android-emulator.
+# De echte APK wordt met de eigen sleutel getekend; die staat niet op GitHub.
+name: Android-app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/android/**', 'apps/www.sh', 'apps/VERSIE', 'bonnie-cloud.js', '.github/workflows/android-app.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y aapt apksigner zipalign dalvik-exchange
+      - name: APK bouwen
+        run: |
+          echo wegwerp > /tmp/pw
+          keytool -genkeypair -storetype PKCS12 -keystore /tmp/test.p12 -storepass wegwerp -alias test -keyalg RSA -validity 30 -dname CN=test
+          BONNIE_KEYSTORE=/tmp/test.p12 BONNIE_KEYSTORE_PASS=/tmp/pw apps/android/build.sh
+      - name: KVM aanzetten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          script: node apps/android/test.js apps/android/build/Bonnie-$(cat apps/VERSIE).apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Bonnie-Android-schermen
+          path: apps/android/build/shots/
