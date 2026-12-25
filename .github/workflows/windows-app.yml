@@ -5,7 +5,7 @@ on:
   push:
     paths: ['apps/windows/**', 'apps/VERSIE', '.github/workflows/windows-app.yml']
 permissions:
-  contents: read
+  contents: write # voor de concept-release
 jobs:
   bouw:
     runs-on: windows-latest
@@ -37,3 +37,11 @@ jobs:
             apps/windows/build/Bonnie-Setup-*.exe
             apps/windows/build/shots/
           compression-level: 0
+      # Een concept-release is alleen zichtbaar voor de eigenaar, tot die hem zelf publiceert.
+      - name: Installer klaarzetten in een concept-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat ../VERSIE)"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --draft --title "Bonnie $tag" --notes "Windows-app"
+          gh release upload "$tag" build/Bonnie-Setup-*.exe build/shots/*.png --clobber
