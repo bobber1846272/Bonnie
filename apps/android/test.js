@@ -51,8 +51,8 @@ async function pagina() {
   };
   // Tikken zoals een vinger: de plek op de pagina omgerekend naar de plek op het scherm.
   const { screenX, screenY } = JSON.parse(doel.description);
-  const tik = async s => {
-    const [x, y] = await js(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(), d = devicePixelRatio; return [(r.left + r.width / 2) * d, (r.top + r.height / 2) * d] })()`);
+  const tik = async el => {
+    const [x, y] = await js(`(() => { const r = (${el}).getBoundingClientRect(), d = devicePixelRatio; return [(r.left + r.width / 2) * d, (r.top + r.height / 2) * d] })()`);
     sh(`input tap ${Math.round(x + screenX)} ${Math.round(y + screenY)}`);
   };
   stand = () => js(`[document.activeElement?.id, document.hasFocus(), [...document.querySelectorAll('#cloud input')].map(i => i.value), document.querySelector('.cm')?.textContent]`);
@@ -72,7 +72,7 @@ async function pagina() {
   const inloggen = async pw => {
     for (const [s, t] of [['c-mail', 'test123@example.com'], ['c-pw', pw]]) {
       await p.js(`document.getElementById('${s}').value = ''`);
-      await p.tik('#' + s); await wacht(1500);
+      await p.tik(`document.getElementById('${s}')`); await wacht(1500);
       sh(`input text '${t}'`);
       await tot('typen in ' + s, () => p.js(`document.getElementById('${s}').value === '${t}'`), 15000);
     }
@@ -86,7 +86,7 @@ async function pagina() {
   await inloggen('geheim123');
   await tot('kassa open', () => p.js('!document.getElementById("cloud") && window.bonnieCloud.zaak?.naam === "Testzaak"'));
   await wacht(4000); foto('2-personeelscode');
-  sh('input text 1011234');
+  for (const c of '1011234') { await p.tik(`[...document.querySelectorAll('#login button')].find(b => b.textContent.trim() === '${c}')`); await wacht(250) }
   await tot('personeelscode', () => p.js('!!document.querySelector("#nav [data-v]")?.offsetParent'), 20000);
   await wacht(1000); foto('3-kassa'); ok('inloggen met personeelscode');
   assert.match(sh('dumpsys window windows'), /KEEP_SCREEN_ON/); ok('scherm blijft aan');
