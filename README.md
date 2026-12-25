@@ -30,6 +30,6 @@ website, dus alle apparaten van een zaak zien dezelfde gegevens. De website hoef
 - `apps/android/build.sh`: maakt de APK (Android 8 en nieuwer). De sleutel om te tekenen staat niet op GitHub;
   zonder dezelfde sleutel kan een nieuwe versie niet over de oude heen.
 - `apps/windows`: `npm ci`, `npm test` en `npm run build` (op Windows). GitHub Actions bouwt en test de
-  installer ook bij elke wijziging in die map.
+  installer ook bij elke wijziging in die map; je downloadt hem onder Actions, bij Artifacts.
 
 Na een wijziging in `index.html` of `bonnie-cloud.js` moeten de apps opnieuw gebouwd worden.
