@@ -10,7 +10,7 @@ const sh = c => adb('shell', c).toString();
 const wacht = ms => new Promise(r => setTimeout(r, ms));
 async function tot(naam, f, ms = 60000) {
   for (const t = Date.now(); Date.now() - t < ms;) { try { const r = await f(); if (r) return r } catch {} await wacht(500) }
-  foto('mislukt'); throw new Error('Duurt te lang: ' + naam + '. Op het scherm: ' + voor() + ' ' + (stand ? JSON.stringify(await stand()) : ''));
+  foto('mislukt'); throw new Error('Duurt te lang: ' + naam + '. Op het scherm: ' + voor() + ' ' + (stand ? JSON.stringify(await stand().catch(String)) : ''));
 }
 const foto = n => fs.writeFileSync(path.join(uit, n + '.png'), adb('exec-out', 'screencap', '-p'));
 const voor = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*/) || [''])[0];
@@ -116,8 +116,9 @@ function mis(e) {
   await tot('naar achtergrond', () => !voor().includes(PAK), 10000); ok('daarna gaat de app naar de achtergrond');
 
   sh('svc wifi disable; svc data disable'); sh('am force-stop ' + PAK); sh(`am start -n ${PAK}/.MainActivity`);
-  p = await pagina();
-  await tot('kassa zonder internet', () => p.js('window.bonnieCloud?.zaak?.naam === "Testzaak" && !document.getElementById("cloud")'), 90000);
+  // De WebView wisselt bij het starten nog van pagina, dus elke keer opnieuw verbinden.
+  await tot('kassa zonder internet', async () => (p = await pagina()).js('window.bonnieCloud?.zaak?.naam === "Testzaak" && !document.getElementById("cloud")'), 90000);
+  await wacht(3000); foto('6-zonder-internet');
   ok('opnieuw starten zonder internet');
   sh('svc wifi enable; svc data enable');
   assert.deepEqual(fouten, []);
