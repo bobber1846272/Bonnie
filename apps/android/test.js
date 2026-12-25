@@ -3,6 +3,7 @@
    De database is nagemaakt, behalve bij de stap met het foute wachtwoord: die gaat naar de echte. */
 const { execFileSync } = require('child_process');
 const assert = require('assert'), fs = require('fs'), path = require('path');
+process.exitCode = 1; // pas goed als het einde echt gehaald is
 const PAK = 'nl.bonnie.kassa', uit = process.env.SHOTS || path.join(__dirname, 'build', 'shots');
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26 });
 const sh = c => adb('shell', c).toString();
@@ -34,10 +35,12 @@ async function pagina() {
   });
   const w = new WebSocket(doel.webSocketDebuggerUrl), P = {}; let n = 0;
   await new Promise((r, x) => { w.onopen = r; w.onerror = x });
-  const stuur = (method, params = {}) => new Promise(r => { P[++n] = r; w.send(JSON.stringify({ id: n, method, params })) });
+  let dicht = false;
+  w.onclose = () => { dicht = true; Object.values(P).forEach(f => f({ dicht })) };
+  const stuur = (method, params = {}) => new Promise((r, x) => { if (dicht) return x(new Error('De pagina is weg')); P[++n] = m => m.dicht ? x(new Error('De pagina is weg')) : r(m); w.send(JSON.stringify({ id: n, method, params })) });
   w.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.id) return P[m.id]?.(m);
+    if (m.id) { P[m.id]?.(m); delete P[m.id]; return }
     if (m.method === 'Runtime.exceptionThrown') fouten.push(m.params.exceptionDetails.exception?.description);
     if (m.method === 'Fetch.requestPaused') stuur('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200,
       responseHeaders: Object.entries({ 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'content-type': 'application/json' }).map(([name, value]) => ({ name, value })),
@@ -59,13 +62,19 @@ async function pagina() {
   return { js, tik, nepAan: () => stuur('Fetch.enable', { patterns: [{ urlPattern: 'https://*.supabase.co/*' }] }), nepUit: () => stuur('Fetch.disable') };
 }
 
+process.on('unhandledRejection', e => mis(e));
+function mis(e) {
+  let log = ''; try { log = sh('logcat -d -b crash,main | grep -E "FATAL|signal|Abort|chromium|AndroidRuntime|Renderer" | tail -15') } catch {}
+  console.log('::error::' + (String(e.stack || e) + ' | ' + fouten.join(' | ')).replace(/\n/g, ' ')); console.log(log); process.exit(1);
+}
+
 (async () => {
   fs.mkdirSync(uit, { recursive: true });
   try { adb('uninstall', PAK) } catch {}
   adb('install', process.argv[2]);
   sh(`am start -n ${PAK}/.MainActivity`);
-  let p = await pagina();
-  await tot('inlogscherm', () => p.js('!!document.getElementById("cf") && document.readyState === "complete"'));
+  let p;
+  await tot('inlogscherm', async () => (p = await pagina()).js('!!document.getElementById("cf") && document.readyState === "complete"'));
   await wacht(4000); foto('1-inlog'); ok('app start met het inlogscherm');
   assert.equal(await p.js('[typeof BonnieApp.print, typeof BonnieApp.save, typeof BonnieApp.keepOn, isSecureContext].join()'), 'function,function,function,true');
 
@@ -113,4 +122,4 @@ async function pagina() {
   sh('svc wifi enable; svc data enable');
   assert.deepEqual(fouten, []);
   process.exit(0);
-})().catch(e => { console.log('::error::' + String(e.stack || e).replace(/\n/g, ' ') + ' | ' + fouten.join(' | ')); process.exit(1) });
+})().catch(mis);
