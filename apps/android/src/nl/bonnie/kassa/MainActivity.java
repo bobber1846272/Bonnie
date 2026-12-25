@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Brug(), "BonnieApp");
     root.addView(web, new FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    web.requestFocus();
     web.loadUrl(START);
   }
 

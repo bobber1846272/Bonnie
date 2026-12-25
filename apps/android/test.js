@@ -9,7 +9,7 @@ const sh = c => adb('shell', c).toString();
 const wacht = ms => new Promise(r => setTimeout(r, ms));
 async function tot(naam, f, ms = 60000) {
   for (const t = Date.now(); Date.now() - t < ms;) { try { const r = await f(); if (r) return r } catch {} await wacht(500) }
-  foto('mislukt'); throw new Error('Duurt te lang: ' + naam);
+  foto('mislukt'); throw new Error('Duurt te lang: ' + naam + '. Op het scherm: ' + voor() + ' ' + (stand ? JSON.stringify(await stand()) : ''));
 }
 const foto = n => fs.writeFileSync(path.join(uit, n + '.png'), adb('exec-out', 'screencap', '-p'));
 const voor = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*/) || [''])[0];
@@ -25,6 +25,7 @@ function nep(methode, url) {
 }
 
 const fouten = [];
+let stand = null; // wat er op de pagina staat, voor de foutmelding
 async function pagina() {
   const doel = await tot('pagina', async () => {
     const pid = sh('pidof ' + PAK).trim();
@@ -48,7 +49,14 @@ async function pagina() {
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
     return r.result.result.value;
   };
-  return { js, nepAan: () => stuur('Fetch.enable', { patterns: [{ urlPattern: 'https://*.supabase.co/*' }] }), nepUit: () => stuur('Fetch.disable') };
+  // Tikken zoals een vinger: de plek op de pagina omgerekend naar de plek op het scherm.
+  const { screenX, screenY } = JSON.parse(doel.description);
+  const tik = async s => {
+    const [x, y] = await js(`(() => { const r = document.querySelector('${s}').getBoundingClientRect(), d = devicePixelRatio; return [(r.left + r.width / 2) * d, (r.top + r.height / 2) * d] })()`);
+    sh(`input tap ${Math.round(x + screenX)} ${Math.round(y + screenY)}`);
+  };
+  stand = () => js(`[document.activeElement?.id, document.hasFocus(), [...document.querySelectorAll('#cloud input')].map(i => i.value), document.querySelector('.cm')?.textContent]`);
+  return { js, tik, nepAan: () => stuur('Fetch.enable', { patterns: [{ urlPattern: 'https://*.supabase.co/*' }] }), nepUit: () => stuur('Fetch.disable') };
 }
 
 (async () => {
@@ -63,7 +71,8 @@ async function pagina() {
 
   const inloggen = async pw => {
     for (const [s, t] of [['c-mail', 'test123@example.com'], ['c-pw', pw]]) {
-      await p.js(`document.getElementById('${s}').value = ''; document.getElementById('${s}').focus()`); await wacht(500);
+      await p.js(`document.getElementById('${s}').value = ''`);
+      await p.tik('#' + s); await wacht(1500);
       sh(`input text '${t}'`);
       await tot('typen in ' + s, () => p.js(`document.getElementById('${s}').value === '${t}'`), 15000);
     }
