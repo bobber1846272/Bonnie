@@ -19,7 +19,8 @@ geen build command en geen output map nodig.
 
 Supabase-project `Bonnie` (eu-central-1). Elke zaak ziet alleen zijn eigen gegevens.
 Bonnen en dagafsluitingen kunnen niet worden gewist, en een bon met zegel kan niet worden aangepast.
-Licenties zet je in de tabel `zaken` (`licentie_tot`).
+Licenties staan in `beheer.licenties` en beheer je met de licentiemaker (een privépagina, niet in deze repo).
+Elke wijziging gaat vanzelf door naar `zaken` (`licentie_status`, `licentie_tot`), en daar leest de kassa de stand uit.
 
 ## Apps voor Android en Windows
 

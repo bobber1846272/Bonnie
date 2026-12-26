@@ -115,7 +115,8 @@
       localStorage.removeItem('bonnie-nieuwe-zaak');
       await sb.from('docs').upsert({ zaak_id: zid, col: 'settings', id: 'zaak', data: { name: naam, addr: '', pc: '', city: '', tel: '', mail: user.email || '', web: '', kvk: '', btw: '', iban: '', head: '', wifi: '', foot: 'Bedankt en tot ziens!', float: 15000 } });
     }
-    const { data: Z } = await sb.from('zaken').select('*').eq('id', zid).single();
+    const { data: Z, error: e3 } = await sb.from('zaken').select('*').eq('id', zid).single();
+    if (e3) throw e3;
     return Z;
   }
 
@@ -187,6 +188,31 @@
   };
   const URL_ = window.URL;
 
+  /* ---------- Licentie ----------
+     De stand (actief, gepauzeerd, geblokkeerd, einddatum) staat in zaken en verandert alleen vanuit de licentiemaker.
+     Zonder internet geldt de laatst bekende stand. */
+  let ververs = async () => {};
+  function volgLicentie(zk) {
+    const zet = z => {
+      if (!z || z.id !== cloud.zaak.id) return;
+      const anders = ['licentie_status', 'licentie_tot', 'proef_tot'].some(k => String(z[k] ?? '') !== String(cloud.zaak[k] ?? ''));
+      cloud.zaak = z;
+      try { localStorage.setItem(zk, JSON.stringify(z)) } catch {}
+      if (anders) cloud.opZaak?.();
+    };
+    ververs = async () => { const { data } = await sb.from('zaken').select('*').eq('id', cloud.zaak.id).maybeSingle(); zet(data) };
+    const stil = () => ververs().catch(() => {});
+    sb.channel('zaak-' + cloud.zaak.id).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'zaken', filter: 'id=eq.' + cloud.zaak.id }, stil).subscribe();
+    setInterval(stil, 5 * 60000);
+    addEventListener('online', stil);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) stil() });
+  }
+  cloud.activeer = async code => {
+    const { error } = await sb.rpc('licentie_activeren', { p_zaak: cloud.zaak.id, p_code: code });
+    if (error) throw new Error(error.code === 'P0001' ? error.message : 'Activeren lukt nu niet. Controleer je internet en probeer het opnieuw.');
+    await ververs();
+  };
+
   /* ---------- Koppelen aan de kassa ---------- */
   let dbP = null;
   async function boot() {
@@ -204,6 +230,7 @@
       if (!cloud.zaak) { console.error(e); screen('Je zaak laden lukt niet. Controleer je internet en herlaad de pagina.', true); throw e }
     }
     const el = $('cloud'); if (el) el.remove();
+    volgLicentie(zk);
     const db = makeDb(cloud.zaak.id); await db.ready; return db;
   }
   window.claude = { use: async n => n === 'db' ? (dbP = dbP || boot()) : n === 'downloads' ? downloads : null };
