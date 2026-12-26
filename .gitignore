@@ -5,3 +5,8 @@ node_modules/
 prive/
 *.secret
 secret.txt
+apps/android/build/
+apps/windows/build/
+apps/windows/www/
+*.p12
+*.jks

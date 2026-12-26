@@ -1,0 +1,39 @@
+# Bouwt de Windows-app op echte Windows, installeert hem en loopt de test na.
+name: Windows-app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/windows/**', 'apps/VERSIE', '.github/workflows/windows-app.yml']
+permissions:
+  contents: read
+jobs:
+  bouw:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/windows
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build
+      - name: Installeren zoals een klant dat doet
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem build/Bonnie-Setup-*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA/Programs/bonnie-kassa/Bonnie.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA/Programs"; throw 'Bonnie is niet geinstalleerd' }
+          if (!(Get-ChildItem "$env:USERPROFILE/Desktop/Bonnie.lnk","$env:PUBLIC/Desktop/Bonnie.lnk" -ErrorAction SilentlyContinue)) { throw 'Geen snelkoppeling op het bureaublad' }
+          node test.js $exe
+          if ($LASTEXITCODE) { throw 'Test mislukt' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bonnie-Windows
+          path: |
+            apps/windows/build/Bonnie-Setup-*.exe
+            apps/windows/build/shots/
+          compression-level: 0

@@ -9,8 +9,24 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const cacheKey = z => 'bonnie-cache-' + z;
 
-  const cloud = { sb, zaak: null, user: null, async signOut() { await sb.auth.signOut(); try { localStorage.removeItem('bonnie-pend') } catch {} location.reload() } };
+  const cloud = { sb, zaak: null, user: null, signOut };
+  /* Alleen dit apparaat uitloggen; de andere apparaten van de zaak werken door.
+     Zonder internet gebeurt er niets (geeft false), want dan kun je ook niet opnieuw inloggen. */
+  async function signOut() {
+    const { error, status } = await sb.from('zaken').select('id').limit(1);
+    if (error && !status) return false;
+    await sb.auth.signOut({ scope: 'local' });
+    try {
+      localStorage.removeItem('bonnie-pend');
+      if (cloud.zaak) localStorage.removeItem(cacheKey(cloud.zaak.id));
+      if (cloud.user) localStorage.removeItem('bonnie-zaak-' + cloud.user.id);
+    } catch {}
+    location.reload();
+    return true;
+  }
   window.bonnieCloud = cloud;
+  // De Android- en Windows-app (map apps/) geven dit mee: print, save en keepOn. In de browser bestaat het niet.
+  const app = window.BonnieApp || null;
 
 
   /* ---------- Opmaak inlogscherm ---------- */
@@ -40,6 +56,10 @@
   document.head.append(st);
 
   /* ---------- Inlogscherm ---------- */
+  // De kassa eronder vangt alle toetsen op voor de personeelscode. Dit bestand laadt eerder, dus deze
+  // regel gaat voor: toetsen op het inlogscherm van de zaak komen gewoon in het invulveld.
+  addEventListener('keydown', e => { if (e.target.closest?.('#cloud')) e.stopImmediatePropagation() }, true);
+
   let mode = 'in';
   function screen(msg = '', err = false) {
     let el = $('cloud');
@@ -57,6 +77,8 @@
     $('cf').onsubmit = submit;
     const f = el.querySelector('input'); if (f) f.focus();
   }
+  // In de app bestaat er geen webadres om naar terug te gaan; dan kiest Supabase de standaard-site.
+  const terug = app ? {} : { emailRedirectTo: location.origin + location.pathname };
   async function submit(e) {
     e.preventDefault();
     const mail = $('c-mail').value.trim(), pw = $('c-pw')?.value || '', btn = e.target.querySelector('button');
@@ -68,11 +90,11 @@
       } else if (mode === 'new') {
         const naam = $('c-zaak').value.trim();
         localStorage.setItem('bonnie-nieuwe-zaak', naam);
-        const { data, error } = await sb.auth.signUp({ email: mail, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
+        const { data, error } = await sb.auth.signUp({ email: mail, password: pw, options: terug });
         if (error) throw new Error(/registered|exists/i.test(error.message) ? 'Dit e-mailadres heeft al een account. Log in.' : 'Aanmelden lukt niet: ' + error.message);
-        if (!data.session) { mode = 'in'; return screen('Check je mail en klik op de link. Daarna kun je inloggen.') }
+        if (!data.session) { mode = 'in'; return screen('Check je mail en klik op de link. ' + (app ? 'Kom daarna terug naar deze app en log in. Zie je na de link een foutpagina? Dat geeft niet.' : 'Daarna kun je inloggen.')) }
       } else {
-        const { error } = await sb.auth.resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname });
+        const { error } = await sb.auth.resetPasswordForEmail(mail, app ? {} : { redirectTo: location.origin + location.pathname });
         if (error) throw new Error('Dat lukt nu niet. Probeer het zo nog eens.');
         mode = 'in'; return screen('Kijk in je mail voor de link.');
       }
@@ -153,6 +175,11 @@
   /* ---------- Downloads ---------- */
   const downloads = {
     async save({ filename, data }) {
+      if (app) {
+        if (/\.html?$/.test(filename)) return app.print(data instanceof Blob ? await data.text() : data, filename.replace(/\.html?$/, ''));
+        const d = await new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = rej; f.readAsDataURL(data instanceof Blob ? data : new Blob([data])) });
+        return app.save(filename, d.slice(d.indexOf(',') + 1));
+      }
       const b = data instanceof Blob ? data : new Blob([data], { type: /\.csv$/.test(filename) ? 'text/csv;charset=utf-8' : /\.html?$/.test(filename) ? 'text/html' : 'application/octet-stream' });
       if (/\.html?$/.test(filename)) { const u = URL_.createObjectURL(b), w = window.open(u, '_blank'); if (w) { setTimeout(() => URL_.revokeObjectURL(u), 60000); return } }
       const u = URL_.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL_.revokeObjectURL(u), 10000);
@@ -181,5 +208,12 @@
   }
   window.claude = { use: async n => n === 'db' ? (dbP = dbP || boot()) : n === 'downloads' ? downloads : null };
 
-  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // Kassa-, keuken- en barschermen gaan niet uit; een obertelefoon mag wel op slot.
+  if (app) {
+    const wakker = () => app.keepOn(!(localStorage.getItem('bonnie-rol') || '').includes('ober'));
+    wakker(); addEventListener('click', () => setTimeout(wakker));
+  }
+
+  // De apps hebben alle bestanden al bij zich.
+  if (!app && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();
