@@ -9,7 +9,21 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const cacheKey = z => 'bonnie-cache-' + z;
 
-  const cloud = { sb, zaak: null, user: null, async signOut() { await sb.auth.signOut(); try { localStorage.removeItem('bonnie-pend') } catch {} location.reload() } };
+  const cloud = { sb, zaak: null, user: null, signOut };
+  /* Alleen dit apparaat uitloggen; de andere apparaten van de zaak werken door.
+     Zonder internet gebeurt er niets (geeft false), want dan kun je ook niet opnieuw inloggen. */
+  async function signOut() {
+    const { error, status } = await sb.from('zaken').select('id').limit(1);
+    if (error && !status) return false;
+    await sb.auth.signOut({ scope: 'local' });
+    try {
+      localStorage.removeItem('bonnie-pend');
+      if (cloud.zaak) localStorage.removeItem(cacheKey(cloud.zaak.id));
+      if (cloud.user) localStorage.removeItem('bonnie-zaak-' + cloud.user.id);
+    } catch {}
+    location.reload();
+    return true;
+  }
   window.bonnieCloud = cloud;
   // De Android- en Windows-app (map apps/) geven dit mee: print, save en keepOn. In de browser bestaat het niet.
   const app = window.BonnieApp || null;
